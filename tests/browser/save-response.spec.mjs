@@ -166,7 +166,8 @@ async function submit(page, kind, expected) {
   await activate(expected.dialog.getByRole('button', { name: '内容を確認して読み込む', exact: true }));
   await expect(review(expected.dialog)).toBeVisible();
   await activate(expected.dialog.getByRole('button', { name: '置き換えを確認する', exact: true }));
-  await activate(page.getByRole('alertdialog').getByRole('button', { name: '置き換えて読み込む', exact: true }));
+  // Wait for the confirmation to receive real pointer events; a forced click can land behind it.
+  await page.getByRole('alertdialog').getByRole('button', { name: '置き換えて読み込む', exact: true }).click();
 }
 async function expectDraft(kind, expected) {
   await expect(expected.dialog).toBeVisible();
@@ -223,6 +224,7 @@ for (const kind of ['person', 'account', 'import']) for (const failure of failur
     const api = await start(page), expected = await draft(page, kind), before = structuredClone(api.state);
     api.responses.push(failure);
     await submit(page, kind, expected);
+    await expect.poll(() => api.posts.length, { message: 'The deliberate save must reach the synthetic API exactly once' }).toBe(1);
     await expect(recovery(page)).toBeVisible();
     await expect(page.getByRole('alert')).toHaveText('保存された可能性があります。自動では再送しません。記録と入力は、本人の確認が済むまで表示しません。');
     await expect(retry(page)).toBeVisible();
