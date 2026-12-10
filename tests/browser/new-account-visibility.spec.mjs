@@ -16,7 +16,7 @@ const activeTab = page => page.locator('[role="tab"][data-state="active"]');
 const service = (page, name) => page.locator('.service-filter').filter({ hasText: name });
 const createdRow = page => page.locator('.account-row').filter({ hasText: 'Created voice' });
 async function start(page, initialData = fixture()) {
-  const api = { state: { data: initialData, undo: [] }, revision: 0, posts: [], errors: [], denied: [], failure: null, pause: null, sessionPause: null, sessionCalls: 0 };
+  const api = { state: { data: initialData, undo: [] }, revision: 0, posts: [], errors: [], denied: [], failure: null, pause: null, sessionPause: null, sessionCalls: 0, recordCalls: 0 };
   fixtures.set(page, api);
   page.on('pageerror', error => api.errors.push(error.message));
   await page.context().route('**/*', async route => {
@@ -26,7 +26,7 @@ async function start(page, initialData = fixture()) {
     if (!url.pathname.startsWith('/api/')) return request.method() === 'GET' ? route.continue() : deny('non-GET asset');
     if (url.pathname === '/api/session' && !url.search && request.method() === 'GET') { api.sessionCalls++; if (api.sessionPause) await api.sessionPause; return route.fulfill({ json: { namespace } }); }
     if (url.pathname !== '/api/records') return deny('unexpected API');
-    if (request.method() === 'GET' && url.searchParams.get('scope') === 'demo' && url.searchParams.size === 1) return route.fulfill({ json: { namespace, state: api.state, revision: api.revision } });
+    if (request.method() === 'GET' && url.searchParams.get('scope') === 'demo' && url.searchParams.size === 1) { api.recordCalls++; return route.fulfill({ json: { namespace, state: api.state, revision: api.revision } }); }
     if (request.method() !== 'POST' || url.search) return deny('unexpected method or query');
     const body = request.postDataJSON(); api.posts.push(body);
     if (body.scope !== 'demo' || body.expectedNamespace !== namespace || body.revision !== api.revision || request.headers()['x-friend-record'] !== '1') return deny('invalid write context');
@@ -94,6 +94,83 @@ test('pending save reveals only after response and commits once', async ({ page 
   expect(api.state.undo).toHaveLength(0); release(); await expect(dialog).toBeHidden(); await expect(createdRow(page)).toBeVisible();
   expect(api.posts).toHaveLength(1); expect(api.state.undo).toHaveLength(1);
 });
+
+for (const outcome of ['saved', 'rejected', 'unconfirmed']) {
+  test('pending save protects empty unresolved filters: ' + outcome, async ({ page }) => {
+    const api = await start(page);
+    const tab = page.getByRole('tab', { name: /^未整理/ });
+    const reset = page.locator('.workspace-detail button').filter({ hasText: '絞り込みを解除' });
+    const rows = page.locator('.workspace-detail .account-row');
+    const originalQuery = 'No matching unresolved account';
+    const initialState = structuredClone(api.state);
+    let release;
+    api.pause = new Promise(resolve => { release = resolve; });
+    if (outcome === 'rejected') api.failure = { status: 503, json: { error: 'Synthetic save unavailable' } };
+    if (outcome === 'unconfirmed') api.failure = { status: 502, contentType: 'text/html', body: '<p>Synthetic upstream response</p>' };
+
+    await tab.click();
+    await query(page).fill(originalQuery);
+    await service(page, 'Discord').click();
+    await expect(reset).toBeEnabled();
+    await expect(rows).toHaveCount(0);
+    const dialog = await editor(page);
+    try {
+      await save(dialog);
+      await expect.poll(() => api.posts.length).toBe(1);
+      await expect(dialog.getByRole('button', { name: '保存中…' })).toBeDisabled();
+      await expect(reset).toBeDisabled();
+      await expect(query(page)).toHaveValue(originalQuery);
+      await expect(query(page)).not.toBeFocused();
+      await expect(service(page, 'Discord')).toHaveAttribute('aria-pressed', 'true');
+      await expect(rows).toHaveCount(0);
+      await page.keyboard.press('Enter');
+      expect(api.posts).toHaveLength(1);
+      expect(api.state).toEqual(initialState);
+      const readsBeforeReply = [api.sessionCalls, api.recordCalls];
+
+      release();
+      if (outcome === 'saved') {
+        await expect(dialog).toBeHidden();
+        await expect(createdRow(page)).toBeVisible();
+        await expect(query(page)).toHaveValue('');
+        expect(api.revision).toBe(1);
+        expect(api.state.undo).toHaveLength(1);
+        await query(page).fill('Hide the result again');
+      } else {
+        if (outcome === 'unconfirmed') {
+          await expect(page.getByRole('heading', { name: '保存結果を確認できませんでした' })).toBeVisible();
+          await expect(query(page)).toHaveCount(0);
+          await expect(reset).toHaveCount(0);
+          expect([api.sessionCalls, api.recordCalls]).toEqual(readsBeforeReply);
+          await page.getByRole('button', { name: 'ログインを再確認する', exact: true }).click();
+          await expect(dialog.getByLabel('表示名', { exact: true })).toHaveValue('Created voice');
+          expect([api.sessionCalls, api.recordCalls]).toEqual([readsBeforeReply[0] + 1, readsBeforeReply[1]]);
+        } else {
+          await expect(dialog.getByRole('alert')).toContainText('Synthetic save unavailable');
+          await expect(dialog.getByLabel('表示名', { exact: true })).toHaveValue('Created voice');
+          expect([api.sessionCalls, api.recordCalls]).toEqual(readsBeforeReply);
+        }
+        await expect(query(page)).toHaveValue(originalQuery);
+        await expect(service(page, 'Discord')).toHaveAttribute('aria-pressed', 'true');
+        expect(api.state).toEqual(initialState);
+        await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: '入力を破棄する', exact: true }).click();
+        await expect(dialog).toBeHidden();
+      }
+      await expect(reset).toBeEnabled();
+      await reset.click();
+      await expect(query(page)).toHaveValue('');
+      await expect(query(page)).toBeFocused();
+      await expect(service(page, 'すべて')).toHaveAttribute('aria-pressed', 'true');
+      await expect(rows).toHaveCount(outcome === 'saved' ? 2 : 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      expect(api.posts).toHaveLength(1);
+    } finally {
+      release();
+    }
+  });
+}
+
 test('explicit cancel discards only input and never changes filters or saves', async ({ page }) => {
   const api = await start(page); await query(page).fill('No match'); await service(page, 'X').click();
   const dialog = await editor(page); await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
