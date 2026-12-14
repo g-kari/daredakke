@@ -39,13 +39,13 @@ for (const reducedMotion of ['no-preference', 'reduce']) test(`person detail pre
     if (reducedMotion === 'reduce') expect(await sheet.evaluate(el => Math.abs(new DOMMatrix(getComputedStyle(el).transform).m41))).toBeLessThan(1);
     await expect(sheet.getByText('Synthetic motion fixture only', { exact: true })).toBeVisible();
     await expect.poll(() => sheet.evaluate(el => Math.abs(new DOMMatrix(getComputedStyle(el).transform).m41))).toBeLessThan(1);
-    await expect(sheet.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByRole('button', { name: '閉じる', exact: true })).toBeInViewport({ ratio: 1 });
     for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await sheet.evaluate(el => el.contains(document.activeElement))).toBe(true); }
     await info.attach(`person-sheet-${reducedMotion}`, { body: await page.screenshot(), contentType: 'image/png' });
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0); await expect(opener).toBeFocused();
     await page.keyboard.press('Enter'); await expect(sheet).toBeVisible();
-    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await sheet.getByRole('button', { name: '閉じる', exact: true }).click();
     await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0); await expect(opener).toBeFocused();
   } else {
     await expect(page.getByRole('article', { name: 'Synthetic personのプロフィール', exact: true })).toBeVisible();
@@ -66,7 +66,7 @@ test('optional animation load never replaces an open fallback session', async ({
   const sheet = page.getByRole('dialog', { name: 'Synthetic person', exact: true });
   await expect(sheet).toHaveAttribute('data-animation-source', 'native');
   await sheet.evaluate(el => { window.__nativeSheet = el; });
-  const close = sheet.getByRole('button', { name: 'Close', exact: true }); await close.focus();
+  const close = sheet.getByRole('button', { name: '閉じる', exact: true }); await close.focus();
   const response = page.waitForResponse(r => /\/assets\/dialog-[^/]+\.js$/.test(new URL(r.url()).pathname));
   release(); const chunkResponse = await response; await chunkResponse.finished(); await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(sheet).toHaveAttribute('data-animation-source', 'native'); await expect(close).toBeFocused();

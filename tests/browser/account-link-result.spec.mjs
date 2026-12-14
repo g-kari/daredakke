@@ -65,7 +65,7 @@ test('relink stays in the organizer until explicit confirmation, then focuses ex
   await expect(row(page, 'Loose voice')).toBeInViewport({ ratio: 0.8 }); await expect(query(page)).toHaveValue(raw);
   expect(api.posts).toHaveLength(1); expect(api.state.undo).toHaveLength(1);
   if (info.project.use.isMobile) {
-    await profile.getByRole('button', { name: 'Close', exact: true }).click();
+    await profile.getByRole('button', { name: '閉じる', exact: true }).click();
     await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Target personの記録を開く', exact: true })).toBeFocused();
   }

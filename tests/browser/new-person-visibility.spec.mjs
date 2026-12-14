@@ -148,7 +148,7 @@ async function expectCreated(page, info, { query = '', clearedQuery = false, cle
 }
 async function closeProfile(page, info, method = 'Escape') {
   if (!info.project.use.isMobile) return;
-  if (method === 'Close') await profile(page, info).getByRole('button', { name: 'Close', exact: true }).click();
+  if (method === 'Close') await profile(page, info).getByRole('button', { name: '閉じる', exact: true }).click();
   else await page.keyboard.press('Escape');
   await expect(profile(page, info)).toHaveCount(0);
   await expect(page.locator('.person-sheet')).toHaveCount(0);
@@ -252,7 +252,7 @@ test('closing a newly created profile returns to its row rather than a previousl
   await oldRow.click();
   if (info.project.use.isMobile) {
     const oldProfile = page.getByRole('dialog', { name: '既存の人', exact: true });
-    await oldProfile.getByRole('button', { name: 'Close', exact: true }).click();
+    await oldProfile.getByRole('button', { name: '閉じる', exact: true }).click();
     await expect(oldRow).toBeFocused();
   }
   await openDraft(page); await saveDraft(page); expectOneCreation(api);
