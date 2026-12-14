@@ -52,7 +52,7 @@ for (const length of [80, 81, 100]) test(`merge name ${length} respects the exis
     await profile.getByRole('combobox', { name: '統合する別の人' }).click();
     await page.getByRole('option', { name: '統合する人を選ぶ', exact: true }).click();
     await expect(profile.getByRole('alert')).toHaveCount(0);
-    if (info.project.use.isMobile) await profile.getByRole('button', { name: 'Close', exact: true }).click();
+    if (info.project.use.isMobile) await profile.getByRole('button', { name: '閉じる', exact: true }).click();
     await page.getByRole('tab', { name: /重複候補/ }).click();
     const duplicates = page.getByRole('tabpanel');
     await duplicates.getByRole('button', { name: 'この2人を統合', exact: true }).click();

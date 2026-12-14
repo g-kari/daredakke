@@ -75,7 +75,7 @@ test('linked account opens exact selected owner from duplicates and preserves ma
   expect(api.state.data.accounts.find(a => a.label === 'Created voice').personId).toBe('target');
   await expect(query(page)).toHaveValue('  Target person  '); await expect(service(page, 'X')).toHaveAttribute('aria-pressed', 'true');
   if (info.project.use.isMobile) {
-    await profile.getByRole('button', { name: 'Close', exact: true }).click(); await expect(profile).toBeHidden();
+    await profile.getByRole('button', { name: '閉じる', exact: true }).click(); await expect(profile).toBeHidden();
     await page.getByRole('button', { name: 'Target personの記録を開く', exact: true }).click(); await expect(profile).toContainText('Created voice');
   }
 });

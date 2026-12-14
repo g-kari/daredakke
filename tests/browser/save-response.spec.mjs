@@ -413,7 +413,7 @@ for (const animation of ['native', 'animate-ui']) test(`existing profile opener 
     await expect(editor).toHaveCount(0);
     await expect(sheet).toBeVisible();
     await expect(sheet).toHaveAttribute('data-animation-source', animation);
-    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await sheet.getByRole('button', { name: '閉じる', exact: true }).click();
     await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0);
     // No test-side focus call after recovery: this is the actual live replacement row.
     await expect(opener).toBeFocused();
