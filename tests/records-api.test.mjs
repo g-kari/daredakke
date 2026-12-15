@@ -11,6 +11,17 @@ test('records API actual local D1 persistence, revision, recovery, isolation and
  const get=scope=>handleRecords(new Request(config.origin+'/api/records?scope='+scope),db,owner,config);
  const post=(s,revision,extra={})=>handleRecords(new Request(config.origin+'/api/records',{method:'POST',headers:{'origin':config.origin,'content-type':'application/json','x-friend-record':'1',...extra},body:JSON.stringify({scope:'demo',revision,state:s,expectedNamespace:owner.ownerId})}),db,owner,config);
  let current=await(await get('demo')).json();assert.deepEqual(current.state.data,demoData());assert.deepEqual((await(await get('personal')).json()).state.data,empty());
+ const rows=async()=> (await db.prepare('SELECT owner_id, scope, document, revision, updated_at FROM record_documents ORDER BY scope').all()).results;
+ assert.equal(current.revision,0);assert.deepEqual(await rows(),[]);
+ const personalState={data:empty(),undo:[]};
+ const firstPersonal=()=>handleRecords(new Request(config.origin+'/api/records',{method:'POST',headers:{'origin':config.origin,'content-type':'application/json','x-friend-record':'1'},body:JSON.stringify({scope:'personal',revision:0,state:personalState,expectedNamespace:owner.ownerId})}),db,owner,config);
+ const firstResponses=await Promise.all([firstPersonal(),firstPersonal()]);
+ assert.deepEqual(firstResponses.map(response=>response.status).sort(),[200,409]);
+ const firstSaved=await rows();assert.equal(firstSaved.length,1);assert.equal(firstSaved[0].scope,'personal');assert.equal(firstSaved[0].revision,1);
+ assert.equal((await(await get('personal')).json()).revision,1);assert.deepEqual(await rows(),firstSaved);
+ // Existing revision-zero documents created by the old GET path remain editable.
+ await db.prepare('INSERT INTO record_documents (owner_id, scope, document, revision, updated_at) VALUES (?, ?, ?, 0, ?)').bind(owner.ownerId,'demo',JSON.stringify(current.state),'2026-10-09T00:00:00Z').run();
+ const legacy=await rows();assert.equal((await(await get('demo')).json()).revision,0);assert.deepEqual(await rows(),legacy);
  assert.equal((await post(current.state,current.revision,{origin:'https://other.example.com'})).status,403);assert.equal((await post(current.state,current.revision,{'x-friend-record':'0'})).status,403);
  const merged=change(current.state,mergePeople(current.state.data,'demo-aoi','demo-ao'),'merge');assert.equal((await post(merged,current.revision)).status,200);assert.equal((await post(current.state,current.revision)).status,409);
  current=await(await get('demo')).json();assert.deepEqual(current.state,merged);const restored=undoChange(current.state);assert.equal((await post(restored,current.revision)).status,200);current=await(await get('demo')).json();assert.deepEqual(current.state.data,demoData());

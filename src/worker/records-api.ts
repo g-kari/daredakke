@@ -7,10 +7,9 @@ export async function handleRecords(request: Request, db: D1Database, owner: Own
     const scope = new URL(request.url).searchParams.get('scope');
     if (scope !== 'demo' && scope !== 'personal') return json({ error: '保存先を確認してください。' }, 400);
     try {
-      const initial = { data: scope === 'demo' ? demoData() : empty(), undo: [] };
-      await db.prepare('INSERT OR IGNORE INTO record_documents (owner_id, scope, document, revision, updated_at) VALUES (?, ?, ?, 0, ?)').bind(owner.ownerId, scope, JSON.stringify(initial), new Date().toISOString()).run();
       const row = await db.prepare('SELECT document, revision FROM record_documents WHERE owner_id = ? AND scope = ?').bind(owner.ownerId, scope).first<{ document: string; revision: number }>();
-      if (!row) throw new Error('missing_document');
+      // Reading an unused scope must not create a record. The first save owns initialization.
+      if (!row) return json({ state: { data: scope === 'demo' ? demoData() : empty(), undo: [] }, revision: 0, namespace: owner.ownerId });
       return json({ state: validateState(JSON.parse(row.document)), revision: row.revision, namespace: owner.ownerId });
     } catch { console.error(JSON.stringify({ event: 'record_read_failed' })); return json({ error: '保存データを読み込めませんでした。再読み込みしてください。' }, 503); }
   }
@@ -29,8 +28,16 @@ export async function handleRecords(request: Request, db: D1Database, owner: Own
     if (new TextEncoder().encode(JSON.stringify(state)).byteLength > 850000) throw new HttpError('履歴を含む保存容量の上限です。', 413);
   } catch (error) { return json({ error: error instanceof Error ? error.message : '保存情報を確認してください。' }, error instanceof HttpError ? error.status : 400); }
   try {
-    const result = await db.prepare('UPDATE record_documents SET document = ?, revision = revision + 1, updated_at = ? WHERE owner_id = ? AND scope = ? AND revision = ?').bind(JSON.stringify(state), new Date().toISOString(), owner.ownerId, payload.scope, payload.revision).run();
+    const expectedRevision = Number(payload.revision);
+    const document = JSON.stringify(state), updatedAt = new Date().toISOString();
+    // Atomically initialize only at revision 0, preserving compatibility with legacy empty rows.
+    // If two tabs first-save the same scope, the second statement cannot overwrite revision 1.
+    const result = expectedRevision === 0
+      ? await db.prepare(`INSERT INTO record_documents (owner_id, scope, document, revision, updated_at) VALUES (?, ?, ?, 1, ?)
+          ON CONFLICT(owner_id, scope) DO UPDATE SET document = excluded.document, revision = excluded.revision, updated_at = excluded.updated_at
+          WHERE record_documents.revision = 0`).bind(owner.ownerId, payload.scope, document, updatedAt).run()
+      : await db.prepare('UPDATE record_documents SET document = ?, revision = revision + 1, updated_at = ? WHERE owner_id = ? AND scope = ? AND revision = ?').bind(document, updatedAt, owner.ownerId, payload.scope, expectedRevision).run();
     if (result.meta.changes !== 1) return json({ error: '別の画面で更新されています。入力を控えてから再読み込みしてください。' }, 409);
-    return json({ revision: Number(payload.revision) + 1 });
+    return json({ revision: expectedRevision + 1 });
   } catch { console.error(JSON.stringify({ event: 'record_save_failed' })); return json({ error: '保存できませんでした。入力は画面に残っています。時間を置いてもう一度保存してください。' }, 503); }
 }
