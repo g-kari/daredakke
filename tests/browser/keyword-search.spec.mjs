@@ -504,3 +504,39 @@ for (const changedOwner of [false, true]) {
     }
   });
 }
+
+test('people empty-filter recovery clears query and service, focuses search, and never saves', async ({ page }, info) => {
+  const api = await start(page), initialRequests = api.requests.length;
+  const empty = page.locator('.collection-sidebar .sidebar-empty');
+  const reset = empty.getByRole('button', { name: '絞り込みを解除', exact: true });
+  for (const [query, service] of [['missing fixture', 'すべて'], ['アカウントなし', 'Discord'], ['そら', 'VRChat']]) {
+    await search(page).fill(query);
+    await page.getByRole('button', { name: service, exact: true }).click();
+    await expectNames(page, []);
+    await expect(empty.getByText('一致する人がいません', { exact: true })).toBeVisible();
+    await noOverflow(page);
+    await reset.focus();
+    await page.keyboard.press('Enter');
+    await expect(search(page)).toHaveValue('');
+    await expect(search(page)).toBeFocused();
+    await expect(page.getByRole('button', { name: 'すべて', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expectNames(page, names);
+    await expect(reset).toHaveCount(0);
+  }
+  expect(api.requests).toHaveLength(initialRequests);
+  await screenshot(page, info, 'people-recovered');
+});
+
+test('true-empty people onboarding remains distinct with active filters', async ({ page }, info) => {
+  await start(page, blank());
+  await search(page).fill('missing fixture');
+  await page.getByRole('button', { name: 'X', exact: true }).click();
+  const empty = page.locator('.collection-sidebar .sidebar-empty');
+  await expect(empty.getByText('人の記録はまだありません', { exact: true })).toBeVisible();
+  await expect(empty.getByText('一致する人がいません', { exact: true })).toHaveCount(0);
+  await expect(empty.getByRole('button', { name: '絞り込みを解除', exact: true })).toHaveCount(0);
+  if (!info.project.use.isMobile) await expect(page.getByRole('heading', { name: '覚えておきたい人を追加', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '人を追加', exact: true })).toBeEnabled();
+  await expect(search(page)).toHaveValue('missing fixture');
+  await noOverflow(page);
+});
