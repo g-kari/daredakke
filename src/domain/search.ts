@@ -2,13 +2,16 @@ import { type Account, type Data, type Person, type Service } from './records.ts
 
 export type RecordSearch = { hasTerms: boolean; matches: (values: readonly string[]) => boolean };
 
+// Compare canonical-equivalent Unicode spellings without changing stored fields or widening to NFKC.
+const searchText = (value: string): string => value.normalize('NFC').toLocaleLowerCase().normalize('NFC');
+
 /** Literal AND matching across existing fields, with whitespace only as a separator. */
 export function createRecordSearch(query: string): RecordSearch {
-  const terms = query.toLocaleLowerCase().trim().split(/\s+/u).filter(Boolean);
+  const terms = searchText(query).trim().split(/\s+/u).filter(Boolean);
   return {
     hasTerms: terms.length > 0,
     matches(values) {
-      const text = values.join(' ').toLocaleLowerCase();
+      const text = searchText(values.join(' '));
       return terms.every(term => text.includes(term));
     },
   };
