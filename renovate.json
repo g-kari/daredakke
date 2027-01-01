@@ -6,7 +6,7 @@
   ],
   "automerge": true,
   "automergeType": "pr",
-  "platformAutomerge": true,
+  "platformAutomerge": false,
   "ignoreTests": false,
   "ignoreScripts": true,
   "rebaseWhen": "behind-base-branch",
